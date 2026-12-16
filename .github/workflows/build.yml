@@ -28,4 +28,4 @@ jobs:
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
-          files: "IosLiquidSwitch-${GITHUB_REF_NAME}.apk"
+          files: "IosLiquidSwitch-*.apk"
