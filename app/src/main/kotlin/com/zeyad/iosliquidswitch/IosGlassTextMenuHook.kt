@@ -1,6 +1,5 @@
 package com.zeyad.iosliquidswitch
 
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
@@ -16,8 +15,8 @@ import de.robv.android.xposed.XposedHelpers
 object IosGlassTextMenuHook {
 
     private val ACTION_KEYWORDS = listOf(
-        "copy", "cut", "paste", "select all", "share", "autofill",
-        "نسخ", "قص", "لصق", "تحديد الكل", "مشاركة"
+        "copy", "cut", "paste", "select all", "share", "autofill", "search",
+        "نسخ", "قص", "لصق", "تحديد الكل", "مشاركة", "بحث"
     )
 
     fun install(loader: ClassLoader) {
@@ -26,8 +25,11 @@ object IosGlassTextMenuHook {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val pw = param.thisObject as? PopupWindow ?: return
                     val content = pw.contentView ?: return
-                    if (looksLikeTextActionMenu(content)) {
-                        applyIosGlassMenuStyle(content)
+                    // Post 1 frame so FloatingToolbar finishes inflating & setting its stock white background first
+                    content.post {
+                        if (looksLikeTextActionMenu(content)) {
+                            applyIosGlassMenuStyle(content)
+                        }
                     }
                 }
             }
@@ -40,19 +42,17 @@ object IosGlassTextMenuHook {
             "com.android.internal.widget.floatingtoolbar.LocalFloatingToolbarPopup", loader
         )
         if (cls != null) {
-            try {
-                XposedBridge.hookAllMethods(
-                    cls, "show",
-                    object : XC_MethodHook() {
-                        override fun afterHookedMethod(param: MethodHookParam) {
-                            val container = try {
-                                XposedHelpers.getObjectField(param.thisObject, "mContentContainer") as? ViewGroup
-                            } catch (_: Throwable) { null } ?: return
-                            applyIosGlassMenuStyle(container)
-                        }
-                    }
-                )
-            } catch (_: Throwable) {}
+            val ftHook = object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val container = try {
+                        XposedHelpers.getObjectField(param.thisObject, "mContentContainer") as? ViewGroup
+                    } catch (_: Throwable) { null } ?: return
+                    container.post { applyIosGlassMenuStyle(container) }
+                }
+            }
+            for (method in listOf("show", "layoutMainPanelItems", "positionContentYCoordinatesIfOpeningOverflowUpwards")) {
+                try { XposedBridge.hookAllMethods(cls, method, ftHook) } catch (_: Throwable) {}
+            }
         }
     }
 
@@ -62,7 +62,7 @@ object IosGlassTextMenuHook {
 
         var matches = 0
         fun scan(v: View, depth: Int) {
-            if (depth > 5 || matches >= 2) return
+            if (depth > 6 || matches >= 2) return
             if (v is TextView) {
                 val t = v.text?.toString()?.trim()?.lowercase() ?: ""
                 if (t.isNotEmpty() && ACTION_KEYWORDS.any { t == it || t.contains(it) }) {
@@ -82,56 +82,82 @@ object IosGlassTextMenuHook {
         try {
             val ctx = root.context ?: return
             val d = ctx.resources.displayMetrics.density
-            val isDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
 
-            val targetBar = findVisibleBar(root) ?: root
+            // Find the main CardView / container that actually draws the white pill background
+            val pillHost = findPillHost(root)
 
-            val bgColors = if (isDark) {
-                intArrayOf(Color.parseColor("#EC2B2D35"), Color.parseColor("#E01A1B20"))
-            } else {
-                intArrayOf(Color.parseColor("#EE22242A"), Color.parseColor("#E215161B"))
-            }
+            // Clear CardView background color if it's a CardView subclass
+            try {
+                val setCardBg = pillHost.javaClass.getMethod("setCardBackgroundColor", Int::class.javaPrimitiveType)
+                setCardBg.invoke(pillHost, Color.TRANSPARENT)
+            } catch (_: Throwable) {}
 
-            targetBar.background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM, bgColors
+            // Strip any inner white backgrounds on child containers so they don't cover our glass pill
+            clearInnerPanelBackgrounds(pillHost, isRoot = true)
+
+            // Iconic iOS 26/27 Smoked Optical Liquid Glass Pill
+            pillHost.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#F02A2C34"), Color.parseColor("#E616171C"))
             ).apply {
                 cornerRadius = 26f * d
-                setStroke((1.15f * d).toInt().coerceAtLeast(1), Color.argb(120, 255, 255, 255))
+                setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.argb(128, 255, 255, 255))
             }
-            targetBar.elevation = 18f * d
-            targetBar.clipToOutline = true
+            pillHost.elevation = 18f * d
+            pillHost.clipToOutline = true
 
-            styleButtonsAndDividers(targetBar, d)
+            styleButtonsAndDividers(pillHost, d)
 
-            targetBar.scaleX = 0.88f
-            targetBar.scaleY = 0.88f
-            targetBar.alpha = 0.72f
-            targetBar.animate()
+            pillHost.scaleX = 0.90f
+            pillHost.scaleY = 0.90f
+            pillHost.alpha = 0.78f
+            pillHost.animate()
                 .scaleX(1f)
                 .scaleY(1f)
                 .alpha(1f)
-                .setDuration(220L)
-                .setInterpolator(OvershootInterpolator(1.1f))
+                .setDuration(210L)
+                .setInterpolator(OvershootInterpolator(1.08f))
                 .start()
         } catch (_: Throwable) {}
     }
 
-    private fun findVisibleBar(v: View): View? {
-        if (v is ViewGroup && v.childCount == 1) {
-            val child = v.getChildAt(0)
-            if (child is ViewGroup && child.background != null) return child
+    private fun findPillHost(root: View): View {
+        if (root is ViewGroup && root.background == null && root.childCount >= 1) {
+            for (i in 0 until root.childCount) {
+                val c = root.getChildAt(i)
+                if (c is ViewGroup && c.visibility == View.VISIBLE && c.background != null) {
+                    return c
+                }
+            }
         }
-        return v
+        return root
+    }
+
+    private fun clearInnerPanelBackgrounds(v: View, isRoot: Boolean) {
+        if (!isRoot && v is ViewGroup) {
+            // Only clear non-clickable panel containers, keep button ripple selectors intact
+            if (!v.isClickable) {
+                v.background = null
+                try {
+                    val setCardBg = v.javaClass.getMethod("setCardBackgroundColor", Int::class.javaPrimitiveType)
+                    setCardBg.invoke(v, Color.TRANSPARENT)
+                } catch (_: Throwable) {}
+            }
+        }
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                clearInnerPanelBackgrounds(v.getChildAt(i), isRoot = false)
+            }
+        }
     }
 
     private fun styleButtonsAndDividers(v: View, d: Float) {
         if (v is LinearLayout && v.orientation == LinearLayout.HORIZONTAL && v.childCount >= 2) {
             v.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
-            v.dividerPadding = (10f * d).toInt()
+            v.dividerPadding = (11f * d).toInt()
             v.dividerDrawable = GradientDrawable().apply {
                 setSize((0.8f * d).toInt().coerceAtLeast(1), 1)
-                setColor(Color.argb(65, 255, 255, 255))
+                setColor(Color.argb(68, 255, 255, 255))
             }
         }
         if (v is TextView) {

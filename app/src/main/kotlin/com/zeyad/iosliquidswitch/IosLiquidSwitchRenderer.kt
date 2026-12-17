@@ -357,11 +357,9 @@ object IosLiquidSwitchRenderer {
             canvas.save()
         }
 
-        // Exact iPhone iOS 26/27 switch dimensions: ~62dp x 28.5dp
-        val targetW = min(max(w * 0.96f, 58f * d), 64f * d)
-        val targetH = min(targetW / 2.16f, 29.5f * d)
-        val trackW = min(targetW, w * 1.06f)
-        val trackH = max(targetH, 24f * d)
+        // Strictly inside [0..w, 0..h] so left/right rounded tips NEVER clip, with full vertical overhang room!
+        val trackW = min(w * 0.88f, h * 1.62f)
+        val trackH = min(h * 0.64f, trackW / 2.02f)
         val trackLeft = (w - trackW) * 0.5f
         val trackTop = (h - trackH) * 0.5f
         val trackRadius = trackH * 0.5f
@@ -392,14 +390,14 @@ object IosLiquidSwitchRenderer {
         val jellyStretchX = 1f + speed * 0.12f * glass
         val jellySquashY = 1f - speed * 0.05f * glass
 
-        val thumbH = restH * (1f + 0.56f * glassRaw) * jellySquashY
-        val thumbW = restW * (1f + 0.42f * glassRaw) * jellyStretchX
+        val thumbH = min(h - 4f, restH * (1f + 0.54f * glassRaw) * jellySquashY)
+        val thumbW = min(w - 4f, restW * (1f + 0.34f * glassRaw) * jellyStretchX)
 
         val travel = max(0f, (trackW - inset * 2f) - restW)
         val restCenterX = trackLeft + inset + restW * 0.5f + travel * visualProgress
 
-        val overhangShift = (visualProgress - 0.5f) * 2f * (trackW * 0.09f) * glass
-        val centerX = restCenterX + overhangShift
+        val overhangShift = (visualProgress - 0.5f) * 2f * (trackW * 0.065f) * glass
+        val centerX = (restCenterX + overhangShift).coerceIn(thumbW * 0.5f + 2f, w - thumbW * 0.5f - 2f)
         val centerY = h * 0.5f
 
         val thumbLeft = centerX - thumbW * 0.5f
