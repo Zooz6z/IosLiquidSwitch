@@ -4,7 +4,7 @@
         android:label="iOS Liquid Switch"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="iOS 27 Liquid Glass green pill switches for HyperOS 4" />
+        <meta-data android:name="xposeddescription" android:value="iOS 27 Liquid Glass UI Suite (Switches, Sliders, Toasts, Copy/Paste Menu)" />
         <meta-data android:name="xposedminversion" android:value="82" />
         <meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
 

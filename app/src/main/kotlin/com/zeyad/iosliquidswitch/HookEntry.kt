@@ -4,15 +4,20 @@ import android.graphics.Canvas
 import android.view.MotionEvent
 import android.widget.CompoundButton
 import android.widget.SeekBar
+import android.widget.Switch
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
+import java.util.concurrent.ConcurrentHashMap
 
 class HookEntry : IXposedHookLoadPackage {
 
     companion object {
+        private val HOOKED_SWITCH_CLASSES = ConcurrentHashMap<Class<*>, Boolean>()
+        private val HOOKED_SLIDER_CLASSES = ConcurrentHashMap<Class<*>, Boolean>()
+
         private val SWITCH_CLASSES = listOf(
             "miuix.slidingwidget.widget.SlidingButton",
             "miuix.slidingwidget.widget.SlidingSwitch",
@@ -32,26 +37,65 @@ class HookEntry : IXposedHookLoadPackage {
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (lpparam.packageName == "com.zeyad.iosliquidswitch") return
 
-        // 1. Universal iOS 27 Liquid Glass Switches
+        // 1. Pre-hook known switch classes
         for (className in SWITCH_CLASSES) {
             val clazz = XposedHelpers.findClassIfExists(className, lpparam.classLoader) ?: continue
-            hookSwitchClass(clazz, className)
+            hookSwitchClass(clazz)
         }
 
-        // 2. iOS 27 Liquid Glass Horizontal Sliders
+        // 1b. Dynamic Switch Discovery (catches custom/renamed Switch & SlidingButton subclasses!)
+        try {
+            XposedHelpers.findAndHookMethod(
+                CompoundButton::class.java, "onAttachedToWindow",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val cb = param.thisObject as? CompoundButton ?: return
+                        if (isSwitchLike(cb)) {
+                            hookSwitchClass(cb.javaClass)
+                            IosLiquidSwitchRenderer.onAttached(cb)
+                        }
+                    }
+                }
+            )
+        } catch (_: Throwable) {}
+
+        // 2. Pre-hook known slider classes + Dynamic SeekBar Discovery
         for (className in SLIDER_CLASSES) {
             val clazz = XposedHelpers.findClassIfExists(className, lpparam.classLoader) ?: continue
             hookSliderClass(clazz)
         }
+        try {
+            XposedHelpers.findAndHookMethod(
+                SeekBar::class.java, "onAttachedToWindow",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val sb = param.thisObject as? SeekBar ?: return
+                        hookSliderClass(sb.javaClass)
+                    }
+                }
+            )
+        } catch (_: Throwable) {}
 
-        // 3. iOS 27 Liquid Glass Floating Toast Pills
+        // 3. Floating AGSL Liquid Glass Toast Pills
         IosLiquidToastHook.install()
 
-        // 4. iOS 27 Liquid Glass Text Selection Copy/Paste Menu
+        // 4. Universal iOS Liquid Glass Copy/Paste Floating Menu
         IosGlassTextMenuHook.install(lpparam.classLoader)
     }
 
-    private fun hookSwitchClass(clazz: Class<*>, className: String) {
+    private fun isSwitchLike(cb: CompoundButton): Boolean {
+        if (cb is Switch) return true
+        val name = cb.javaClass.name
+        return name.contains("SlidingButton", ignoreCase = true) ||
+            name.contains("SlidingSwitch", ignoreCase = true) ||
+            name.contains("SwitchCompat", ignoreCase = true) ||
+            name.contains("MaterialSwitch", ignoreCase = true) ||
+            name.endsWith("Switch")
+    }
+
+    private fun hookSwitchClass(clazz: Class<*>) {
+        if (HOOKED_SWITCH_CLASSES.putIfAbsent(clazz, true) != null) return
+
         try {
             XposedHelpers.findAndHookMethod(
                 clazz, "onDraw", Canvas::class.java,
@@ -65,7 +109,7 @@ class HookEntry : IXposedHookLoadPackage {
                 }
             )
         } catch (t: Throwable) {
-            XposedBridge.log("IosLiquidSwitch: onDraw skip $className: ${t.message}")
+            XposedBridge.log("IosLiquidSwitch: onDraw skip ${clazz.name}: ${t.message}")
         }
 
         try {
@@ -92,21 +136,11 @@ class HookEntry : IXposedHookLoadPackage {
                 }
             )
         } catch (_: Throwable) {}
-
-        try {
-            XposedHelpers.findAndHookMethod(
-                clazz, "onAttachedToWindow",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(param: MethodHookParam) {
-                        val cb = param.thisObject as? CompoundButton ?: return
-                        IosLiquidSwitchRenderer.onAttached(cb)
-                    }
-                }
-            )
-        } catch (_: Throwable) {}
     }
 
     private fun hookSliderClass(clazz: Class<*>) {
+        if (HOOKED_SLIDER_CLASSES.putIfAbsent(clazz, true) != null) return
+
         try {
             XposedHelpers.findAndHookMethod(
                 clazz, "onDraw", Canvas::class.java,

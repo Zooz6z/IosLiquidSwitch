@@ -27,7 +27,7 @@ class PreviewActivity : Activity() {
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val d = resources.displayMetrics.density
-            setMeasuredDimension((64f * d).toInt(), (42f * d).toInt())
+            setMeasuredDimension((68f * d).toInt(), (44f * d).toInt())
         }
 
         override fun onAttachedToWindow() {
@@ -75,18 +75,20 @@ class PreviewActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(pad, (54f * d).toInt(), pad, pad)
             setBackgroundColor(Color.parseColor("#0D0E12"))
         }
 
         val title = TextView(this).apply {
-            text = "iOS 27 Liquid Glass Suite v2.0"
+            text = "iOS 27 Liquid Glass Suite v3.1"
             textSize = 22f
             setTextColor(Color.WHITE)
         }
 
         val subtitle = TextView(this).apply {
-            text = "فعّل الموديول في Vector على الإعدادات + اللانشر (com.miui.home) وأي تطبيق عايز فيه السويتشات والسلايدرات والـ Toast"
+            text = "فعّل الموديول في Vector على الإعدادات + اللانشر (com.miui.home) وأي تطبيق عايز فيه السويتشات والسلايدرات والـ Toast وقائمة النسخ"
             textSize = 13.5f
             setTextColor(Color.parseColor("#9DA3B0"))
             setPadding(0, (8f * d).toInt(), 0, (22f * d).toInt())
@@ -95,6 +97,8 @@ class PreviewActivity : Activity() {
         fun makeCard(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding((18f * d).toInt(), (16f * d).toInt(), (18f * d).toInt(), (16f * d).toInt())
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#1C1D22"))
@@ -103,11 +107,10 @@ class PreviewActivity : Activity() {
             }
         }
 
-        // 1. Switch Preview
         val switchCard = makeCard()
         val swLabel = TextView(this).apply {
-            text = "Liquid Glass Switch"
-            textSize = 16.5f
+            text = "iOS 27 Liquid Glass Switch"
+            textSize = 16f
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -116,21 +119,19 @@ class PreviewActivity : Activity() {
         switchCard.addView(demoSwitch)
         switchCard.setOnClickListener { demoSwitch.toggle() }
 
-        // 2. Slider Preview
         val sliderCard = makeCard().apply { orientation = LinearLayout.VERTICAL }
         val slLabel = TextView(this).apply {
-            text = "Liquid Glass Slider (اسحب للتجربة)"
+            text = "iOS 27 Liquid Glass Slider (اسحب وشوف الانكسار)"
             textSize = 15f
             setTextColor(Color.WHITE)
-            setPadding(0, 0, 0, (10f * d).toInt())
+            setPadding(0, 0, 0, (12f * d).toInt())
         }
         val demoSlider = DemoLiquidSlider(this)
         sliderCard.addView(slLabel)
-        sliderCard.addView(demoSlider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (42f * d).toInt()))
+        sliderCard.addView(demoSlider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (46f * d).toInt()))
 
-        // 3. Toast Preview Button
         val toastBtn = Button(this).apply {
-            text = "جرّب iOS 27 Liquid Glass Toast"
+            text = "جرّب iOS 27 AGSL Liquid Glass Toast"
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = GradientDrawable().apply {
@@ -138,11 +139,10 @@ class PreviewActivity : Activity() {
                 cornerRadius = 20f * d
             }
             setOnClickListener {
-                IosLiquidToastHook.showGlassToast(this@PreviewActivity, "تم تفعيل iOS 27 Liquid Glass ✨", false)
+                IosLiquidToastHook.showGlassToast(this@PreviewActivity, "iOS 27 Optical Liquid Glass ✨", false)
             }
         }
 
-        // 4. Text Selection Preview
         val editSample = EditText(this).apply {
             setText("حدد النص ده لتجربة قائمة النسخ الزجاجية")
             setTextColor(Color.WHITE)
@@ -154,7 +154,7 @@ class PreviewActivity : Activity() {
             }
         }
 
-        val gap = (14f * d).toInt()
+        val gap = (16f * d).toInt()
         root.addView(title)
         root.addView(subtitle)
         root.addView(switchCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
