@@ -136,6 +136,30 @@ class HookEntry : IXposedHookLoadPackage {
                 }
             )
         } catch (_: Throwable) {}
+
+        // Gently zoom HyperOS SlidingButton/SlidingSwitch to authentic iPhone switch footprint (~64dp x 40dp)
+        if (clazz.name.contains("Sliding", ignoreCase = true)) {
+            try {
+                XposedHelpers.findAndHookMethod(
+                    clazz, "onMeasure", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val cb = param.thisObject as? CompoundButton ?: return
+                            val d = cb.resources.displayMetrics.density
+                            val mw = cb.measuredWidth
+                            val mh = cb.measuredHeight
+                            val targetMinW = (62f * d).toInt()
+                            val targetMinH = (38f * d).toInt()
+                            if (mw in 1 until targetMinW || mh in 1 until targetMinH) {
+                                val newW = maxOf(mw, targetMinW)
+                                val newH = maxOf(mh, targetMinH)
+                                XposedHelpers.callMethod(cb, "setMeasuredDimension", newW, newH)
+                            }
+                        }
+                    }
+                )
+            } catch (_: Throwable) {}
+        }
     }
 
     private fun hookSliderClass(clazz: Class<*>) {

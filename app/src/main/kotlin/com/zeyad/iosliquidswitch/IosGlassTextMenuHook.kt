@@ -1,10 +1,12 @@
 package com.zeyad.iosliquidswitch
 
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
@@ -25,7 +27,6 @@ object IosGlassTextMenuHook {
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val pw = param.thisObject as? PopupWindow ?: return
                     val content = pw.contentView ?: return
-                    // Post 1 frame so FloatingToolbar finishes inflating & setting its stock white background first
                     content.post {
                         if (looksLikeTextActionMenu(content)) {
                             applyIosGlassMenuStyle(content)
@@ -50,7 +51,7 @@ object IosGlassTextMenuHook {
                     container.post { applyIosGlassMenuStyle(container) }
                 }
             }
-            for (method in listOf("show", "layoutMainPanelItems", "positionContentYCoordinatesIfOpeningOverflowUpwards")) {
+            for (method in listOf("show", "layoutMainPanelItems", "openOverflow", "closeOverflow")) {
                 try { XposedBridge.hookAllMethods(cls, method, ftHook) } catch (_: Throwable) {}
             }
         }
@@ -82,40 +83,32 @@ object IosGlassTextMenuHook {
         try {
             val ctx = root.context ?: return
             val d = ctx.resources.displayMetrics.density
+            val isDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
 
-            // Find the main CardView / container that actually draws the white pill background
             val pillHost = findPillHost(root)
 
-            // Clear CardView background color if it's a CardView subclass
-            try {
-                val setCardBg = pillHost.javaClass.getMethod("setCardBackgroundColor", Int::class.javaPrimitiveType)
-                setCardBg.invoke(pillHost, Color.TRANSPARENT)
-            } catch (_: Throwable) {}
+            // Strip solid white backgrounds on ALL descendants (including clickable buttons!)
+            stripOpaqueChildBackgrounds(pillHost, isRoot = true)
 
-            // Strip any inner white backgrounds on child containers so they don't cover our glass pill
-            clearInnerPanelBackgrounds(pillHost, isRoot = true)
-
-            // Iconic iOS 26/27 Smoked Optical Liquid Glass Pill
-            pillHost.background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#F02A2C34"), Color.parseColor("#E616171C"))
-            ).apply {
-                cornerRadius = 26f * d
-                setStroke((1.2f * d).toInt().coerceAtLeast(1), Color.argb(128, 255, 255, 255))
-            }
-            pillHost.elevation = 18f * d
+            // Apply studio-grade AGSL Liquid Glass Surface Drawable (adaptive Light / Dark)
+            val cornerR = if (pillHost.height > (72f * d)) 22f * d else 26f * d
+            pillHost.background = LiquidGlassSurfaceDrawable(isDark, cornerR, d)
+            pillHost.elevation = 20f * d
             pillHost.clipToOutline = true
 
-            styleButtonsAndDividers(pillHost, d)
+            val textColor = if (isDark) Color.WHITE else Color.parseColor("#111318")
+            val dividerColor = if (isDark) Color.argb(65, 255, 255, 255) else Color.argb(38, 0, 0, 0)
+            styleButtonsAndDividers(pillHost, d, textColor, dividerColor)
 
             pillHost.scaleX = 0.90f
             pillHost.scaleY = 0.90f
-            pillHost.alpha = 0.78f
+            pillHost.alpha = 0.80f
             pillHost.animate()
                 .scaleX(1f)
                 .scaleY(1f)
                 .alpha(1f)
-                .setDuration(210L)
+                .setDuration(220L)
                 .setInterpolator(OvershootInterpolator(1.08f))
                 .start()
         } catch (_: Throwable) {}
@@ -133,40 +126,37 @@ object IosGlassTextMenuHook {
         return root
     }
 
-    private fun clearInnerPanelBackgrounds(v: View, isRoot: Boolean) {
-        if (!isRoot && v is ViewGroup) {
-            // Only clear non-clickable panel containers, keep button ripple selectors intact
-            if (!v.isClickable) {
-                v.background = null
-                try {
-                    val setCardBg = v.javaClass.getMethod("setCardBackgroundColor", Int::class.javaPrimitiveType)
-                    setCardBg.invoke(v, Color.TRANSPARENT)
-                } catch (_: Throwable) {}
-            }
+    private fun stripOpaqueChildBackgrounds(v: View, isRoot: Boolean) {
+        if (!isRoot && v !is ImageView) {
+            v.background = null
+            try {
+                val setCardBg = v.javaClass.getMethod("setCardBackgroundColor", Int::class.javaPrimitiveType)
+                setCardBg.invoke(v, Color.TRANSPARENT)
+            } catch (_: Throwable) {}
         }
         if (v is ViewGroup) {
             for (i in 0 until v.childCount) {
-                clearInnerPanelBackgrounds(v.getChildAt(i), isRoot = false)
+                stripOpaqueChildBackgrounds(v.getChildAt(i), isRoot = false)
             }
         }
     }
 
-    private fun styleButtonsAndDividers(v: View, d: Float) {
+    private fun styleButtonsAndDividers(v: View, d: Float, textColor: Int, dividerColor: Int) {
         if (v is LinearLayout && v.orientation == LinearLayout.HORIZONTAL && v.childCount >= 2) {
             v.showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
             v.dividerPadding = (11f * d).toInt()
             v.dividerDrawable = GradientDrawable().apply {
                 setSize((0.8f * d).toInt().coerceAtLeast(1), 1)
-                setColor(Color.argb(68, 255, 255, 255))
+                setColor(dividerColor)
             }
         }
         if (v is TextView) {
-            v.setTextColor(Color.WHITE)
+            v.setTextColor(textColor)
             v.textSize = 13.5f
         }
         if (v is ViewGroup) {
             for (i in 0 until v.childCount) {
-                styleButtonsAndDividers(v.getChildAt(i), d)
+                styleButtonsAndDividers(v.getChildAt(i), d, textColor, dividerColor)
             }
         }
     }

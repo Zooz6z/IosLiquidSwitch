@@ -82,7 +82,7 @@ class PreviewActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "iOS 27 Liquid Glass Suite v3.2"
+            text = "iOS 27 Liquid Glass Suite v4.0"
             textSize = 22f
             setTextColor(Color.WHITE)
         }

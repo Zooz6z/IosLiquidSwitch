@@ -2,6 +2,7 @@ package com.zeyad.iosliquidswitch
 
 import android.animation.ValueAnimator
 import android.content.res.Configuration
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -158,6 +159,7 @@ object IosLiquidSliderRenderer {
         var runtimeShader: Any? = null
         var shaderTried = false
         var clipDisabled = false
+        var shadowBlurInit = false
     }
 
     private fun getState(view: View): SliderState = synchronized(states) {
@@ -222,6 +224,10 @@ object IosLiquidSliderRenderer {
         if (!st.clipDisabled) {
             st.clipDisabled = true
             disableParentClipping(seekBar)
+        }
+        if (!st.shadowBlurInit) {
+            st.shadowBlurInit = true
+            st.shadowPaint.maskFilter = BlurMaskFilter(max(3f, 3.6f * d), BlurMaskFilter.Blur.NORMAL)
         }
 
         val isDark = (seekBar.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==

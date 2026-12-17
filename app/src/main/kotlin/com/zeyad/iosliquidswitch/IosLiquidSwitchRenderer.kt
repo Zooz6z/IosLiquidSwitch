@@ -3,6 +3,7 @@ package com.zeyad.iosliquidswitch
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.res.Configuration
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -29,7 +30,7 @@ object IosLiquidSwitchRenderer {
     private val states = WeakHashMap<View, SwitchState>()
     private val argbEvaluator = ArgbEvaluator()
 
-    // Authentic iOS 26.5 / iOS 27 Beta 2 Quarter-Circle Optical Refraction + Double-Fold Rim + Dispersion
+    // Studio-grade iOS 27 Continuous Convex Dome Lens + Quarter-Circle Bevel Fold + Caustics + Chromatic Dispersion
     private const val AGSL_LIQUID_GLASS = """
         uniform float2 uThumbOrigin;
         uniform float2 uThumbSize;
@@ -64,71 +65,83 @@ object IosLiquidSwitchRenderer {
 
             float2 uv = p / halfSize;
 
-            // Resting pure Apple white pill
+            // Resting porcelain white Apple capsule with subtle top studio highlight
             float3 solidCol = mix(
                 float3(1.0, 1.0, 1.0),
                 float3(0.955, 0.965, 0.98),
                 clamp((uv.y + 1.0) * 0.5, 0.0, 1.0)
             );
 
-            // Analytical bevel surface normal
+            // Analytical capsule surface normal
             float2 grad = float2(
                 sdCapsule(p + float2(1.0, 0.0), halfSize) - sdCapsule(p - float2(1.0, 0.0), halfSize),
                 sdCapsule(p + float2(0.0, 1.0), halfSize) - sdCapsule(p - float2(0.0, 1.0), halfSize)
             );
             float2 n = grad / max(length(grad), 0.001);
 
-            // Quarter-circle iOS 27 bevel profile (steep refractive fold packed into outer rim)
-            float rimWidth = max(r * 0.38, 2.5);
+            // Continuous dome profile: gentle lens magnification in center + intense quarter-circle fold at bevel
+            float rimWidth = max(r * 0.42, 3.0);
             float bevel = clamp(1.0 + d / rimWidth, 0.0, 1.0);
             float quarterCircle = 1.0 - sqrt(max(0.0, 1.0 - bevel * bevel));
-            float steepFold = pow(quarterCircle, 1.25);
+            float steepFold = pow(quarterCircle, 1.15);
 
-            // Strong inward ray bend (>1x rimWidth creates the signature iOS 27 mirrored/folded green ring!)
-            float refractDist = r * 0.96 * steepFold;
-            float mR = trackMask(fragCoord - n * (refractDist * 0.84));
-            float mG = trackMask(fragCoord - n * refractDist);
-            float mB = trackMask(fragCoord - n * (refractDist * 1.18));
+            // Center dome magnification (warps track edge subtly even across the clear lens face)
+            float2 centerWarp = p * (0.12 * (1.0 - bevel));
+            float refractDist = r * 1.05 * steepFold;
+
+            float mR = trackMask(fragCoord - centerWarp - n * (refractDist * 0.82));
+            float mG = trackMask(fragCoord - centerWarp - n * refractDist);
+            float mB = trackMask(fragCoord - centerWarp - n * (refractDist * 1.20));
             float mAvg = (mR + mG + mB) * 0.3333;
 
-            float3 vividTrack = clamp(uTrackColor.rgb * (uDark > 0.5 ? 1.24 : 1.08), float3(0.0), float3(1.0));
+            // Rich refracted track ring + chromatic optical dispersion at steep edge
+            float3 vividTrack = clamp(uTrackColor.rgb * (uDark > 0.5 ? 1.26 : 1.10), float3(0.0), float3(1.0));
             float3 refractedBand = float3(
                 vividTrack.r * mR,
                 vividTrack.g * mG,
                 vividTrack.b * mB
             );
 
-            float contourLine = smoothstep(0.74, 0.97, bevel) * (1.0 - smoothstep(0.97, 1.0, bevel));
-            float innerBevelShadow = smoothstep(0.18, 0.72, bevel) * (1.0 - smoothstep(0.72, 0.95, bevel));
+            // Crisp optical contour line + internal glass thickness shadow
+            float contour = smoothstep(0.76, 0.96, bevel) * (1.0 - smoothstep(0.97, 1.0, bevel));
+            float innerShadow = smoothstep(0.15, 0.68, bevel) * (1.0 - smoothstep(0.70, 0.95, bevel));
 
-            float topGlint = smoothstep(0.12, -0.95, n.y) * smoothstep(0.18, 0.90, bevel);
-            float botGlint = smoothstep(-0.18, 0.95, n.y) * smoothstep(0.40, 0.96, bevel);
-            float sideGlint = smoothstep(0.45, 0.98, abs(n.x)) * smoothstep(0.45, 0.96, bevel);
+            // Dual directional HDR specular reflections + bottom internal caustic bounce
+            float topArc = smoothstep(0.10, -0.96, n.y) * smoothstep(0.16, 0.90, bevel);
+            float botArc = smoothstep(-0.18, 0.96, n.y) * smoothstep(0.36, 0.96, bevel);
+            float sideGlint = smoothstep(0.45, 0.98, abs(n.x)) * smoothstep(0.42, 0.96, bevel);
+            float causticPool = smoothstep(-0.05, 0.92, uv.y) * smoothstep(0.08, 0.78, bevel) * mAvg;
 
-            float3 neutralGlass = uDark > 0.5 ? float3(0.90, 0.94, 0.99) : float3(0.14, 0.18, 0.22);
-            float3 glassCol = mix(neutralGlass, refractedBand, clamp(mAvg * 1.28, 0.0, 1.0));
+            float3 neutralRim = uDark > 0.5 ? float3(0.92, 0.95, 1.0) : float3(0.14, 0.18, 0.24);
+            float3 glassCol = mix(neutralRim, refractedBand, clamp(mAvg * 1.32, 0.0, 1.0));
+
+            // Add luminous caustic pool inside lower glass curve
+            glassCol += vividTrack * causticPool * 0.34;
 
             if (uDark < 0.5) {
-                glassCol = mix(glassCol, float3(0.06, 0.14, 0.09), contourLine * (0.34 + 0.25 * mAvg));
-                glassCol = mix(glassCol, float3(0.12, 0.22, 0.16), innerBevelShadow * 0.18);
+                glassCol = mix(glassCol, float3(0.05, 0.14, 0.08), contour * (0.36 + 0.28 * mAvg));
+                glassCol = mix(glassCol, float3(0.10, 0.20, 0.14), innerShadow * 0.16);
             } else {
-                glassCol = mix(glassCol, float3(1.0), contourLine * 0.42);
+                glassCol = mix(glassCol, float3(1.0), contour * 0.48);
             }
 
-            glassCol = mix(glassCol, float3(1.0), clamp(topGlint * 0.82 + botGlint * 0.45 + sideGlint * 0.38, 0.0, 0.92));
+            // Razor-sharp curved studio white specular glints
+            glassCol = mix(glassCol, float3(1.0), clamp(topArc * 0.86 + botArc * 0.48 + sideGlint * 0.42, 0.0, 0.94));
 
-            float faceGloss = smoothstep(0.15, -0.95, uv.y) * (1.0 - bevel) * (uDark > 0.5 ? 0.14 : 0.18);
-            glassCol = clamp(glassCol + float3(faceGloss), float3(0.0), float3(1.0));
+            // Curved upper glass surface sheen
+            float topSheen = smoothstep(0.12, -0.96, uv.y) * (1.0 - bevel) * (uDark > 0.5 ? 0.12 : 0.16);
+            glassCol = clamp(glassCol + float3(topSheen), float3(0.0), float3(1.0));
 
-            float centerAlpha = uDark > 0.5 ? 0.05 : 0.035;
+            // Crystal-clear transparent center -> intense refractive folded rim
+            float centerAlpha = uDark > 0.5 ? 0.045 : 0.03;
             float rimAlpha = clamp(
-                smoothstep(0.15, 0.92, bevel) * mAvg * 0.94 +
-                contourLine * (uDark > 0.5 ? 0.84 : 0.56) +
-                innerBevelShadow * (uDark > 0.5 ? 0.24 : 0.18) +
-                topGlint * 0.72 +
-                botGlint * 0.44 +
-                faceGloss,
-                0.0, 0.97
+                smoothstep(0.12, 0.90, bevel) * mAvg * 0.96 +
+                contour * (uDark > 0.5 ? 0.88 : 0.60) +
+                innerShadow * (uDark > 0.5 ? 0.24 : 0.18) +
+                topArc * 0.76 +
+                botArc * 0.48 +
+                topSheen,
+                0.0, 0.98
             );
             float glassAlpha = max(centerAlpha, rimAlpha);
 
@@ -166,6 +179,7 @@ object IosLiquidSwitchRenderer {
         val shadowRect = RectF()
         var runtimeShader: Any? = null
         var shaderInitTried = false
+        var shadowBlurInit = false
     }
 
     fun getState(view: View): SwitchState = synchronized(states) {
@@ -342,6 +356,11 @@ object IosLiquidSwitchRenderer {
         }
 
         val d = view.resources.displayMetrics.density
+        if (!st.shadowBlurInit) {
+            st.shadowBlurInit = true
+            st.shadowPaint.maskFilter = BlurMaskFilter(max(3f, 3.8f * d), BlurMaskFilter.Blur.NORMAL)
+        }
+
         val isDark = (view.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         val isRtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL
@@ -352,14 +371,14 @@ object IosLiquidSwitchRenderer {
         val speed = abs(st.velocity).coerceIn(0f, 1f)
 
         val saveCount = if (!view.isEnabled) {
-            canvas.saveLayerAlpha(-24f * d, -24f * d, w + 24f * d, h + 24f * d, 118)
+            canvas.saveLayerAlpha(0f, 0f, w, h, 118)
         } else {
             canvas.save()
         }
 
-        // Strictly inside [0..w, 0..h] so left/right rounded tips NEVER clip, with full vertical overhang room!
-        val trackW = min(w * 0.88f, h * 1.62f)
-        val trackH = min(h * 0.64f, trackW / 2.02f)
+        // Zoomed, bold iPhone iOS 26/27 proportions cleanly inside [0..w, 0..h] (Zero clipping!)
+        val trackW = min(w * 0.90f, h * 1.72f)
+        val trackH = min(h * 0.68f, trackW / 1.98f)
         val trackLeft = (w - trackW) * 0.5f
         val trackTop = (h - trackH) * 0.5f
         val trackRadius = trackH * 0.5f
@@ -383,21 +402,22 @@ object IosLiquidSwitchRenderer {
             canvas.drawRoundRect(st.trackRect, trackRadius, trackRadius, st.innerShadowPaint)
         }
 
-        val inset = trackH * 0.072f
+        // Bold wide resting white capsule (iOS 26/27) -> Expanding Crystal Liquid Glass Lens
+        val inset = trackH * 0.068f
         val restH = trackH - inset * 2f
         val restW = restH * 1.56f
 
         val jellyStretchX = 1f + speed * 0.12f * glass
         val jellySquashY = 1f - speed * 0.05f * glass
 
-        val thumbH = min(h - 4f, restH * (1f + 0.54f * glassRaw) * jellySquashY)
-        val thumbW = min(w - 4f, restW * (1f + 0.34f * glassRaw) * jellyStretchX)
+        val thumbH = min(h - 6f, restH * (1f + 0.52f * glassRaw) * jellySquashY)
+        val thumbW = min(w - 6f, restW * (1f + 0.34f * glassRaw) * jellyStretchX)
 
         val travel = max(0f, (trackW - inset * 2f) - restW)
         val restCenterX = trackLeft + inset + restW * 0.5f + travel * visualProgress
 
         val overhangShift = (visualProgress - 0.5f) * 2f * (trackW * 0.065f) * glass
-        val centerX = (restCenterX + overhangShift).coerceIn(thumbW * 0.5f + 2f, w - thumbW * 0.5f - 2f)
+        val centerX = (restCenterX + overhangShift).coerceIn(thumbW * 0.5f + 3f, w - thumbW * 0.5f - 3f)
         val centerY = h * 0.5f
 
         val thumbLeft = centerX - thumbW * 0.5f
@@ -405,15 +425,16 @@ object IosLiquidSwitchRenderer {
         val thumbRadius = thumbH * 0.5f
         st.thumbRect.set(thumbLeft, thumbTop, thumbLeft + thumbW, thumbTop + thumbH)
 
-        val shadowOffsetY = trackH * (0.06f + 0.05f * glass)
+        // Soft diffused Apple ambient drop shadow (via BlurMaskFilter)
+        val shadowOffsetY = trackH * (0.055f + 0.035f * glass)
         st.shadowRect.set(
-            thumbLeft - 1.5f,
+            thumbLeft,
             thumbTop + shadowOffsetY,
-            thumbLeft + thumbW + 1.5f,
+            thumbLeft + thumbW,
             thumbTop + thumbH + shadowOffsetY
         )
-        val shadowAlpha = if (isDark) (82 - 30 * glass).toInt() else (48 - 18 * glass).toInt()
-        st.shadowPaint.color = Color.argb(shadowAlpha.coerceIn(14, 92), 0, 0, 0)
+        val shadowAlpha = if (isDark) (92 - 34 * glass).toInt() else (58 - 22 * glass).toInt()
+        st.shadowPaint.color = Color.argb(shadowAlpha.coerceIn(14, 100), 0, 0, 0)
         canvas.drawRoundRect(st.shadowRect, thumbRadius, thumbRadius, st.shadowPaint)
 
         var drewShader = false
@@ -455,7 +476,7 @@ object IosLiquidSwitchRenderer {
         }
 
         if (glass > 0.04f) {
-            val rimAlphaTop = (240f * glass).toInt().coerceIn(0, 255)
+            val rimAlphaTop = (242f * glass).toInt().coerceIn(0, 255)
             val rimAlphaMid = (45f * glass).toInt().coerceIn(0, 255)
             val rimAlphaBot = (205f * glass).toInt().coerceIn(0, 255)
             st.rimPaint.strokeWidth = max(1.6f, 1.15f * d)
