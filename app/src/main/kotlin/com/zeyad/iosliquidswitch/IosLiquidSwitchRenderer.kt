@@ -28,7 +28,6 @@ object IosLiquidSwitchRenderer {
     private val states = WeakHashMap<View, SwitchState>()
     private val argbEvaluator = ArgbEvaluator()
 
-    // True iOS 26.5 / iOS 27 Beta 2 Crystal-Clear Liquid Glass lens shader
     private const val AGSL_LIQUID_GLASS = """
         uniform float2 uThumbOrigin;
         uniform float2 uThumbSize;
@@ -63,34 +62,29 @@ object IosLiquidSwitchRenderer {
 
             float2 uv = p / halfSize;
 
-            // Resting solid white capsule (iOS 26/27)
             float3 solidCol = mix(
                 float3(1.0, 1.0, 1.0),
                 float3(0.96, 0.97, 0.985),
                 clamp((uv.y + 1.0) * 0.5, 0.0, 1.0)
             );
 
-            // Analytical bevel normal for optical refraction
             float2 grad = float2(
                 sdCapsule(p + float2(1.0, 0.0), halfSize) - sdCapsule(p - float2(1.0, 0.0), halfSize),
                 sdCapsule(p + float2(0.0, 1.0), halfSize) - sdCapsule(p - float2(0.0, 1.0), halfSize)
             );
             float2 n = grad / max(length(grad), 0.001);
 
-            // Curved outer glass bevel band (~34% of radius)
             float rimWidth = max(r * 0.34, 2.0);
             float bevel = clamp(1.0 + d / rimWidth, 0.0, 1.0);
             float bevelCurve = pow(bevel, 1.85);
             float outerEdge = smoothstep(0.62, 1.0, bevel);
 
-            // Real inward ray-bending refraction of the green/gray track + subtle chromatic split
             float refractDist = r * 0.56 * bevelCurve;
             float mR = trackMask(fragCoord - n * (refractDist * 0.90));
             float mG = trackMask(fragCoord - n * refractDist);
             float mB = trackMask(fragCoord - n * (refractDist * 1.10));
             float mAvg = (mR + mG + mB) * 0.3333;
 
-            // Refracted track color trapped inside the curved glass rim
             float3 trackVivid = clamp(uTrackColor.rgb * (uDark > 0.5 ? 1.18 : 1.06), float3(0.0), float3(1.0));
             float3 refractedRim = float3(
                 trackVivid.r * mR,
@@ -98,23 +92,18 @@ object IosLiquidSwitchRenderer {
                 trackVivid.b * mB
             );
 
-            // Glossy top & bottom optical specular reflections
             float topSpec = smoothstep(0.20, -0.95, n.y) * smoothstep(0.15, 0.88, bevel);
             float botSpec = smoothstep(-0.20, 0.95, n.y) * smoothstep(0.35, 0.96, bevel);
             float sideSpec = smoothstep(0.35, 0.98, abs(n.x)) * smoothstep(0.45, 0.96, bevel);
 
-            // Crystal-clear glass interior + vivid refracted rim + glossy Fresnel sheen
             float rimStrength = smoothstep(0.22, 0.95, bevel) * mAvg;
             float3 neutralRim = uDark > 0.5 ? float3(0.88, 0.91, 0.96) : float3(0.18, 0.22, 0.26);
             float3 glassCol = mix(neutralRim, refractedRim, clamp(mAvg * 1.15, 0.0, 1.0));
 
-            // Add crisp white specular shine on curved bevel
             glassCol = mix(glassCol, float3(1.0), clamp(topSpec * 0.72 + botSpec * 0.38 + sideSpec * 0.35, 0.0, 0.88));
-            // Subtle glossy surface sheen across top curve
             float topGloss = smoothstep(0.0, -0.95, uv.y) * (1.0 - bevel) * 0.16;
             glassCol = clamp(glassCol + float3(topGloss), float3(0.0), float3(1.0));
 
-            // Crystal clear center (~0.06 alpha) -> strong refractive rim (~0.92 alpha)
             float centerAlpha = uDark > 0.5 ? 0.07 : 0.05;
             float rimAlpha = clamp(
                 rimStrength * 0.88 +
@@ -228,7 +217,7 @@ object IosLiquidSwitchRenderer {
                     }
                     if (st.isDragging && view.width > 0) {
                         val w = view.width.toFloat()
-                        val pad = w * 0.20f
+                        val pad = w * 0.16f
                         val p = ((event.x - pad) / max(1f, w - pad * 2f)).coerceIn(0f, 1f)
                         val isRtl = view.layoutDirection == View.LAYOUT_DIRECTION_RTL
                         st.dragProgress = if (isRtl) 1f - p else p
@@ -322,15 +311,14 @@ object IosLiquidSwitchRenderer {
             canvas.save()
         }
 
-        // Sleek iOS 26/27 track proportions (~2.05:1) leaving genuine overhang room for the expanding glass lens
-        val trackW = min(w * 0.85f, h * 1.48f)
-        val trackH = min(h * 0.62f, trackW / 2.02f)
+        // Larger, bolder iOS 27 proportions (~18% larger than v1.1) while preserving glass overhang
+        val trackW = min(w * 0.94f, h * 1.66f)
+        val trackH = min(h * 0.72f, trackW / 1.92f)
         val trackLeft = (w - trackW) * 0.5f
         val trackTop = (h - trackH) * 0.5f
         val trackRadius = trackH * 0.5f
         st.trackRect.set(trackLeft, trackTop, trackLeft + trackW, trackTop + trackH)
 
-        // Authentic Apple iOS Green (#2FD158 / #34C759)
         val offColor = if (isDark) Color.parseColor("#39393D") else Color.parseColor("#E5E5EA")
         val onColorTop = if (isDark) Color.parseColor("#24C44E") else Color.parseColor("#26C24E")
         val onColorBot = if (isDark) Color.parseColor("#30D158") else Color.parseColor("#34C759")
@@ -343,28 +331,25 @@ object IosLiquidSwitchRenderer {
         )
         canvas.drawRoundRect(st.trackRect, trackRadius, trackRadius, st.trackPaint)
 
-        // Subtle inner edge definition on OFF track
         if (progress < 0.5f) {
-            st.innerShadowPaint.strokeWidth = max(1f, trackH * 0.028f)
+            st.innerShadowPaint.strokeWidth = max(1f, trackH * 0.026f)
             st.innerShadowPaint.color = if (isDark) Color.argb(36, 255, 255, 255) else Color.argb(22, 0, 0, 0)
             canvas.drawRoundRect(st.trackRect, trackRadius, trackRadius, st.innerShadowPaint)
         }
 
-        // Resting iOS 26/27 wide white pill -> Dramatic expanding Crystal Liquid Glass lens (+42% height, +34% width)
-        val inset = trackH * 0.075f
+        val inset = trackH * 0.072f
         val restH = trackH - inset * 2f
-        val restW = restH * 1.46f
+        val restW = restH * 1.44f
 
-        val thumbH = min(h * 0.90f, restH * (1f + 0.52f * glassRaw))
-        val thumbW = min(w * 0.72f, restW * (1f + 0.34f * glassRaw))
+        val thumbH = min(h * 0.94f, restH * (1f + 0.44f * glassRaw))
+        val thumbW = min(w * 0.76f, restW * (1f + 0.30f * glassRaw))
         val travel = max(0f, (trackW - inset * 2f) - restW)
         val restCenterX = trackLeft + inset + restW * 0.5f + travel * visualProgress
 
-        // Slightly shift outward when expanded so the rounded end of the green track sits visibly inside the glass lens
-        val overhangShift = (visualProgress - 0.5f) * 2f * (trackW * 0.055f) * glass
+        val overhangShift = (visualProgress - 0.5f) * 2f * (trackW * 0.045f) * glass
         val clampedCenterX = (restCenterX + overhangShift).coerceIn(
-            thumbW * 0.5f + 1.5f,
-            w - thumbW * 0.5f - 1.5f
+            thumbW * 0.5f + 1.2f,
+            w - thumbW * 0.5f - 1.2f
         )
         val centerY = h * 0.5f
 
@@ -373,8 +358,7 @@ object IosLiquidSwitchRenderer {
         val thumbRadius = thumbH * 0.5f
         st.thumbRect.set(thumbLeft, thumbTop, thumbLeft + thumbW, thumbTop + thumbH)
 
-        // Soft ambient elevation shadow
-        val shadowOffsetY = trackH * (0.05f + 0.04f * glass)
+        val shadowOffsetY = trackH * (0.045f + 0.03f * glass)
         st.shadowRect.set(
             thumbLeft - 1.2f,
             thumbTop + shadowOffsetY,
@@ -385,7 +369,6 @@ object IosLiquidSwitchRenderer {
         st.shadowPaint.color = Color.argb(shadowAlpha.coerceIn(14, 90), 0, 0, 0)
         canvas.drawRoundRect(st.shadowRect, thumbRadius, thumbRadius, st.shadowPaint)
 
-        // Render Crystal-Clear Liquid Glass Lens via AGSL RuntimeShader
         var drewShader = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             try {
@@ -424,12 +407,11 @@ object IosLiquidSwitchRenderer {
             canvas.drawRoundRect(st.thumbRect, thumbRadius, thumbRadius, st.thumbPaint)
         }
 
-        // Ultra-crisp specular outer glass rim
         if (glass > 0.04f) {
             val rimAlphaTop = (230f * glass).toInt().coerceIn(0, 255)
             val rimAlphaMid = (55f * glass).toInt().coerceIn(0, 255)
             val rimAlphaBot = (195f * glass).toInt().coerceIn(0, 255)
-            st.rimPaint.strokeWidth = max(1.6f, trackH * 0.036f)
+            st.rimPaint.strokeWidth = max(1.6f, trackH * 0.034f)
             st.rimPaint.shader = LinearGradient(
                 thumbLeft, thumbTop, thumbLeft + thumbW * 0.25f, thumbTop + thumbH,
                 intArrayOf(

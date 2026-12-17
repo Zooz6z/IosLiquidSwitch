@@ -2,9 +2,13 @@
 <resources>
     <string-array name="xposed_scope">
         <item>com.android.settings</item>
+        <item>com.miui.home</item>
         <item>com.miui.securitycenter</item>
         <item>com.android.systemui</item>
-        <item>com.miui.home</item>
+        <item>com.xiaomi.misettings</item>
+        <item>com.miui.aod</item>
         <item>com.android.camera</item>
+        <item>com.miui.gallery</item>
+        <item>com.android.fileexplorer</item>
     </string-array>
 </resources>

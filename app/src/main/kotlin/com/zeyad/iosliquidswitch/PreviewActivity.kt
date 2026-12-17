@@ -8,8 +8,11 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
+import android.widget.Button
 import android.widget.CompoundButton
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 
 class PreviewActivity : Activity() {
@@ -24,7 +27,7 @@ class PreviewActivity : Activity() {
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val d = resources.displayMetrics.density
-            setMeasuredDimension((58f * d).toInt(), (38f * d).toInt())
+            setMeasuredDimension((64f * d).toInt(), (42f * d).toInt())
         }
 
         override fun onAttachedToWindow() {
@@ -47,36 +50,52 @@ class PreviewActivity : Activity() {
         }
     }
 
+    private class DemoLiquidSlider(ctx: Context) : SeekBar(ctx) {
+        init {
+            max = 100
+            progress = 68
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            IosLiquidSliderRenderer.onTouch(this, event)
+            return super.onTouchEvent(event)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            if (!IosLiquidSliderRenderer.draw(this, canvas)) {
+                super.onDraw(canvas)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = resources.displayMetrics.density
-        val pad = (24f * d).toInt()
+        val pad = (22f * d).toInt()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(pad, (64f * d).toInt(), pad, pad)
-            setBackgroundColor(Color.parseColor("#0E0F12"))
+            setPadding(pad, (54f * d).toInt(), pad, pad)
+            setBackgroundColor(Color.parseColor("#0D0E12"))
         }
 
         val title = TextView(this).apply {
-            text = "iOS 27 Liquid Glass Switch"
+            text = "iOS 27 Liquid Glass Suite v2.0"
             textSize = 22f
             setTextColor(Color.WHITE)
         }
 
         val subtitle = TextView(this).apply {
-            text = "اضغط مطولاً أو اسحب الزرار عشان تشوف الانكسار الزجاجي\nوفعّل الموديول في Vector على الإعدادات (com.android.settings)"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#A1A6B3"))
-            setPadding(0, (10f * d).toInt(), 0, (28f * d).toInt())
+            text = "فعّل الموديول في Vector على الإعدادات + اللانشر (com.miui.home) وأي تطبيق عايز فيه السويتشات والسلايدرات والـ Toast"
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#9DA3B0"))
+            setPadding(0, (8f * d).toInt(), 0, (22f * d).toInt())
         }
 
-        val card = LinearLayout(this).apply {
+        fun makeCard(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((20f * d).toInt(), (18f * d).toInt(), (20f * d).toInt(), (18f * d).toInt())
+            setPadding((18f * d).toInt(), (16f * d).toInt(), (18f * d).toInt(), (16f * d).toInt())
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#1C1D22"))
                 cornerRadius = 22f * d
@@ -84,21 +103,64 @@ class PreviewActivity : Activity() {
             }
         }
 
-        val label = TextView(this).apply {
-            text = "Wi-Fi  (Live Preview)"
-            textSize = 17f
+        // 1. Switch Preview
+        val switchCard = makeCard()
+        val swLabel = TextView(this).apply {
+            text = "Liquid Glass Switch"
+            textSize = 16.5f
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-
         val demoSwitch = DemoLiquidSwitch(this).apply { isChecked = true }
-        card.addView(label)
-        card.addView(demoSwitch)
-        card.setOnClickListener { demoSwitch.toggle() }
+        switchCard.addView(swLabel)
+        switchCard.addView(demoSwitch)
+        switchCard.setOnClickListener { demoSwitch.toggle() }
 
+        // 2. Slider Preview
+        val sliderCard = makeCard().apply { orientation = LinearLayout.VERTICAL }
+        val slLabel = TextView(this).apply {
+            text = "Liquid Glass Slider (اسحب للتجربة)"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, (10f * d).toInt())
+        }
+        val demoSlider = DemoLiquidSlider(this)
+        sliderCard.addView(slLabel)
+        sliderCard.addView(demoSlider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (42f * d).toInt()))
+
+        // 3. Toast Preview Button
+        val toastBtn = Button(this).apply {
+            text = "جرّب iOS 27 Liquid Glass Toast"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0A84FF"))
+                cornerRadius = 20f * d
+            }
+            setOnClickListener {
+                IosLiquidToastHook.showGlassToast(this@PreviewActivity, "تم تفعيل iOS 27 Liquid Glass ✨", false)
+            }
+        }
+
+        // 4. Text Selection Preview
+        val editSample = EditText(this).apply {
+            setText("حدد النص ده لتجربة قائمة النسخ الزجاجية")
+            setTextColor(Color.WHITE)
+            setPadding((16f * d).toInt(), (14f * d).toInt(), (16f * d).toInt(), (14f * d).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1C1D22"))
+                cornerRadius = 18f * d
+                setStroke((1f * d).toInt(), Color.parseColor("#2E313A"))
+            }
+        }
+
+        val gap = (14f * d).toInt()
         root.addView(title)
         root.addView(subtitle)
-        root.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(switchCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
+        root.addView(sliderCard, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
+        root.addView(toastBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (50f * d).toInt()).apply { bottomMargin = gap })
+        root.addView(editSample, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         setContentView(root)
     }
 }
